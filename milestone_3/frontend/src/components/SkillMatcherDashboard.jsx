@@ -1,8 +1,9 @@
 // src/components/SkillMatcherDashboard.jsx
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import ComprehensiveAnalysisResults from './ComprehensiveAnalysisResults.jsx';
+import AnalysisHistory from './history/AnalysisHistory.jsx';
 
 const SkillMatcherDashboard = ({ user, onLogout }) => {
     const navigate = useNavigate();
@@ -108,8 +109,6 @@ Knowledge of PostgreSQL and MongoDB preferred.`;
             reader.readAsText(file);
         } else if (fileExtension === '.pdf') {
             // Handle PDF files
-            // For PDF files, we'll let the backend handle extraction during analysis
-            // Just set a status message for now
             if (type === 'resume') {
                 setExtractionStatus(prev => ({ 
                     ...prev, 
@@ -121,6 +120,46 @@ Knowledge of PostgreSQL and MongoDB preferred.`;
                     job: `✓ PDF file ready for analysis: ${file.name}` 
                 }));
             }
+        }
+    };
+
+    const handleMatch = async () => {
+        if ((!resumeText.trim() && !resumeFile) || (!jdText.trim() && !jobFile)) {
+            alert('Please provide both a resume and a job description.');
+            return;
+        }
+
+        setIsLoading(true);
+        setResults(null);
+
+        try {
+            const formData = new FormData();
+            if (resumeFile) {
+                formData.append('resume_file', resumeFile);
+            } else {
+                formData.append('resume_text', resumeText);
+            }
+
+            if (jobFile) {
+                formData.append('job_description_file', jobFile);
+            } else {
+                formData.append('job_description_text', jdText);
+            }
+
+            const response = await axios.post('/api/analysis/match', formData, {
+                headers: {
+                    'Content-Type': 'multipart/form-data',
+                },
+            });
+
+            setResults(response.data);
+            setAnalysisId(response.data.analysis_id);
+            setActiveTab('results');
+        } catch (error) {
+            console.error('Error performing match:', error);
+            alert(error.response?.data?.error || 'Failed to perform match. Please try again.');
+        } finally {
+            setIsLoading(false);
         }
     };
 
@@ -149,32 +188,26 @@ Knowledge of PostgreSQL and MongoDB preferred.`;
         try {
             let response;
             
+            const formData = new FormData();
             if (resumeFile) {
-                const formData = new FormData();
                 formData.append('resume_file', resumeFile);
-                
-                if (resumeText.trim()) {
-                    formData.append('resumeText', resumeText.trim());
-                }
-                if (jdText.trim()) {
-                    formData.append('jobDescription', jdText.trim());
-                }
-                if (jobFile) {
-                    formData.append('job_file', jobFile);
-                }
-
-                response = await axios.post('/api/analysis/comprehensive-analyze', formData, {
-                    headers: {
-                        'Content-Type': 'multipart/form-data',
-                    },
-                });
-            } else {
-                response = await axios.post('/api/analysis/comprehensive-analyze', { 
-                    resumeText: resumeText.trim(),
-                    jobDescription: jdText.trim()
-                });
+            }
+            if (resumeText.trim()) {
+                formData.append('resumeText', resumeText.trim());
+            }
+            if (jdText.trim()) {
+                formData.append('jobDescription', jdText.trim());
+            }
+            if (jobFile) {
+                formData.append('job_file', jobFile);
             }
 
+            response = await axios.post('/api/analysis/comprehensive-analyze', formData, {
+                headers: {
+                    'Content-Type': 'multipart/form-data',
+                },
+            });
+            
             setComprehensiveResults(response.data);
             setShowComprehensiveModal(true);
         } catch (error) {
@@ -194,28 +227,20 @@ Knowledge of PostgreSQL and MongoDB preferred.`;
         setIsComprehensiveLoading(true);
 
         try {
-            let response;
-            
+            const formData = new FormData();
             if (resumeFile) {
-                const formData = new FormData();
                 formData.append('resume_file', resumeFile);
-                
-                if (resumeText.trim()) {
-                    formData.append('resumeText', resumeText.trim());
-                }
-
-                response = await axios.post('/api/analysis/quality-check', formData, {
-                    headers: {
-                        'Content-Type': 'multipart/form-data',
-                    },
-                });
-            } else {
-                response = await axios.post('/api/analysis/quality-check', { 
-                    resumeText: resumeText.trim()
-                });
+            }
+            if (resumeText.trim()) {
+                formData.append('resumeText', resumeText.trim());
             }
 
-            // Display quality results in comprehensive modal format
+            const response = await axios.post('/api/analysis/quality-check', formData, {
+                headers: {
+                    'Content-Type': 'multipart/form-data',
+                },
+            });
+
             const qualityData = {
                 comprehensive_analysis: {
                     quality_analysis: response.data
@@ -238,9 +263,8 @@ Knowledge of PostgreSQL and MongoDB preferred.`;
     };
 
     return (
-        <>
         <div className="dashboard-container">
-            {/* Skill-based floating elements - Left side */}
+            {/* Floating icons */}
             <div className="login-floating-left">
                 <div className="floating-element python-icon">🐍</div>
                 <div className="floating-element database-icon">💾</div>
@@ -252,13 +276,7 @@ Knowledge of PostgreSQL and MongoDB preferred.`;
                 <div className="floating-element r-lang-icon">📊</div>
                 <div className="floating-element cpp-icon">⚙️</div>
                 <div className="floating-element ai-icon">🤖</div>
-                <div className="floating-element ml-icon">🧠</div>
-                <div className="floating-element data-icon">📈</div>
-                <div className="floating-element cloud-icon">☁️</div>
-                <div className="floating-element web-icon">🌍</div>
-                <div className="floating-element mobile-icon">📱</div>
             </div>
-            {/* Skill-based floating elements - Right side */}
             <div className="login-floating-right">
                 <div className="floating-element java-icon">☕</div>
                 <div className="floating-element js-icon">🟨</div>
@@ -270,12 +288,8 @@ Knowledge of PostgreSQL and MongoDB preferred.`;
                 <div className="floating-element security-icon">🔒</div>
                 <div className="floating-element api-icon">🔗</div>
                 <div className="floating-element blockchain-icon">⛓️</div>
-                <div className="floating-element iot-icon">📡</div>
-                <div className="floating-element devops-icon">🔧</div>
-                <div className="floating-element ui-icon">🎨</div>
-                <div className="floating-element testing-icon">🧪</div>
-                <div className="floating-element agile-icon">🏃‍♂️</div>
             </div>
+
             <div className="dashboard-header">
                 <div className="dashboard-header-grid">
                     <div className="header-col dashboard-col">
@@ -288,565 +302,279 @@ Knowledge of PostgreSQL and MongoDB preferred.`;
                         </button>
                     </div>
                     <div className="header-col center-col">
-                        <h1 className="centered-heading">AI-Free Skill Matcher</h1>
-                        <p className="centered-subtitle">Advanced rule-based skill matching and analysis</p>
+                        <h1 className="centered-heading">AI-Powered Skill Matcher</h1>
+                        <p className="centered-subtitle">Advanced skill matching and analysis</p>
                     </div>
                     <div className="header-col history-col">
                         <button 
                             className="nav-button attractive-btn" 
                             onClick={() => setActiveTab('input')}
+                            title="Start New Analysis"
                         >
                             📝 New Analysis
                         </button>
-                                                <div className="floating-element js-icon">🟨</div>
-                                                <div className="floating-element react-icon">⚛️</div>
-                                                <div className="floating-element node-icon">🟢</div>
-                                                <div className="floating-element docker-icon">🐳</div>
-                                                <div className="floating-element git-icon">🌳</div>
-                                                <div className="floating-element analytics-icon">📊</div>
-                                                <div className="floating-element security-icon">🔒</div>
-                                                <div className="floating-element api-icon">🔗</div>
-                                                <div className="floating-element blockchain-icon">⛓️</div>
-                                                <div className="floating-element iot-icon">📡</div>
-                                                <div className="floating-element devops-icon">🔧</div>
-                                                <div className="floating-element ui-icon">🎨</div>
-                                                <div className="floating-element testing-icon">🧪</div>
-                                                <div className="floating-element agile-icon">🏃‍♂️</div>
-                                            </div>
-                                            <div className="dashboard-header">
-                                                <div className="dashboard-header-grid">
-                                                    <div className="header-col dashboard-col">
-                                                        <button
-                                                            className="nav-button attractive-btn"
-                                                            onClick={() => navigate('/dashboard')}
-                                                            title="Go to Dashboard"
-                                                        >
-                                                            📊 Dashboard
-                                                        </button>
-                                                    </div>
-                                                    <div className="header-col center-col">
-                                                        <h1 className="centered-heading">AI-Free Skill Matcher</h1>
-                                                        <p className="centered-subtitle">Advanced rule-based skill matching and analysis</p>
-                                                    </div>
-                                                    <div className="header-col history-col">
-                                                        <button
-                                                            className="nav-button attractive-btn"
-                                                            onClick={() => setActiveTab('input')}
-                                                            title="Start New Analysis"
-                                                        >
-                                                            📝 New Analysis
-                                                        </button>
-                                                        <button
-                                                            className="nav-button attractive-btn"
-                                                            onClick={() => setActiveTab('results')}
-                                                            title="View Analysis History"
-                                                        >
-                                                            📚 Analysis History
-                                                        </button>
-                                                        <button className="logout-button" onClick={handleLogout}>
-                                                            Logout
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
+                        <button 
+                            className="nav-button attractive-btn" 
+                            onClick={() => setActiveTab('history')}
+                            title="View Analysis History"
+                        >
+                            📚 Analysis History
+                        </button>
+                        <button className="logout-button" onClick={handleLogout}>
+                            Logout
+                        </button>
+                    </div>
+                </div>
+            </div>
 
-                                            <div className="dashboard-tabs">
-                                                <button
-                                                    className={`tab-button ${activeTab === 'input' ? 'active' : ''}`}
-                                                    onClick={() => setActiveTab('input')}
-                                                >
-                                                    Input & Analysis
-                                                </button>
-                                                <button
-                                                    className={`tab-button ${activeTab === 'results' ? 'active' : ''}`}
-                                                    onClick={() => setActiveTab('results')}
-                                                    disabled={!results && !isLoading}
-                                                >
-                                                    Results & Recommendations
-                                                </button>
-                                            </div>
+            <div className="dashboard-tabs">
+                <button
+                    className={`tab-button ${activeTab === 'input' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('input')}
+                >
+                    Input & Analysis
+                </button>
+                <button
+                    className={`tab-button ${activeTab === 'results' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('results')}
+                    disabled={!results && !isLoading}
+                >
+                    Results
+                </button>
+                 <button
+                    className={`tab-button ${activeTab === 'history' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('history')}
+                >
+                    History
+                </button>
+            </div>
 
-                                            {activeTab === 'input' && (
-                                                <div className="input-section">
-                                                    <div className="section-header">
-                                                        <h2>Input Your Data</h2>
-                                                        <div className="action-buttons">
-                                                            <button className="secondary-button" onClick={loadSampleData}>
-                                                                Load Sample Data
-                                                            </button>
-                                                            <button className="secondary-button" onClick={clearData}>
-                                                                Clear All
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                    <div className="input-grid">
-                                                        <div className="input-group">
-                                                            <div className="input-header">
-                                                                <label>Resume</label>
-                                                                <div className="file-upload-section">
-                                                                    <input
-                                                                        type="file"
-                                                                        accept=".txt,.pdf"
-                                                                        onChange={(e) => handleFileUpload(e, 'resume')}
-                                                                        className="file-input"
-                                                                        id="resume-file"
-                                                                    />
-                                                                    <label htmlFor="resume-file" className="file-input-label">
-                                                                        📄 Upload PDF/TXT
-                                                                    </label>
-                                                                </div>
-                                                            </div>
-                                                            {resumeFile && (
-                                                                <div className="file-info">
-                                                                    <span className="file-name">📎 {resumeFile.name}</span>
-                                                                    <button
-                                                                        type="button"
-                                                                        className="remove-file"
-                                                                        onClick={() => {
-                                                                            setResumeFile(null);
-                                                                            setExtractionStatus((prev) => ({ ...prev, resume: '' }));
-                                                                            document.getElementById('resume-file').value = '';
-                                                                        }}
-                                                                    >
-                                                                        ✕
-                                                                    </button>
-                                                                </div>
-                                                            )}
-                                                            {extractionStatus.resume && (
-                                                                <div className="extraction-status">{extractionStatus.resume}</div>
-                                                            )}
-                                                            <textarea
-                                                                value={resumeText}
-                                                                onChange={(e) => setResumeText(e.target.value)}
-                                                                placeholder="Paste your resume text here, or upload a PDF/TXT file above..."
-                                                                rows="12"
-                                                                className="large-textarea"
-                                                            />
-                                                            <div className="char-count">
-                                                                {resumeText.length} characters
-                                                                {resumeFile && ` • File: ${resumeFile.name}`}
-                                                            </div>
-                                                        </div>
-                                                        <div className="input-group">
-                                                            <div className="input-header">
-                                                                <label>Job Description</label>
-                                                                <div className="file-upload-section">
-                                                                    <input
-                                                                        type="file"
-                                                                        accept=".txt,.pdf"
-                                                                        onChange={(e) => handleFileUpload(e, 'job')}
-                                                                        className="file-input"
-                                                                        id="job-file"
-                                                                    />
-                                                                    <label htmlFor="job-file" className="file-input-label">
-                                                                        📄 Upload PDF/TXT
-                                                                    </label>
-                                                                </div>
-                                                            </div>
-                                                            {jobFile && (
-                                                                <div className="file-info">
-                                                                    <span className="file-name">📎 {jobFile.name}</span>
-                                                                    <button
-                                                                        type="button"
-                                                                        className="remove-file"
-                                                                        onClick={() => {
-                                                                            setJobFile(null);
-                                                                            setExtractionStatus((prev) => ({ ...prev, job: '' }));
-                                                                            document.getElementById('job-file').value = '';
-                                                                        }}
-                                                                    >
-                                                                        ✕
-                                                                    </button>
-                                                                </div>
-                                                            )}
-                                                            {extractionStatus.job && (
-                                                                <div className="extraction-status">{extractionStatus.job}</div>
-                                                            )}
-                                                            <textarea
-                                                                value={jdText}
-                                                                onChange={(e) => setJdText(e.target.value)}
-                                                                placeholder="Paste the job description text here, or upload a PDF/TXT file above..."
-                                                                rows="12"
-                                                                className="large-textarea"
-                                                            />
-                                                            <div className="char-count">
-                                                                {jdText.length} characters
-                                                                {jobFile && ` • File: ${jobFile.name}`}
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                    {/* Ollama Status Indicator */}
-                                                    <div className="ollama-status-container">
-                                                        <div className={`ollama-status ${ollamaStatus}`}>
-                                                            {ollamaStatus === 'available' && (
-                                                                {/* Results Section Start */}
-                                                                    🤖 <strong>Ollama AI Available</strong> - Advanced semantic analysis enabled
-                                                                </>
-                                                            )}
-                                                            {ollamaStatus === 'unavailable' && (
-                                                                <>
-                                                                    ⚠️ <strong>Ollama AI Unavailable</strong> - Using standard analysis only
-                                                                </>
-                                                            )}
-                                                            {ollamaStatus === 'checking' && (
-                                                                <>
-                                                                    🔄 <strong>Checking Ollama Status...</strong>
-                                                                </>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                    <div className="analysis-buttons-container">
-                                                        <div className="primary-analysis-row">
-                                                            <button
-                                                                className="match-button"
-                                                                onClick={handleMatch}
-                                                                disabled={isLoading || isComprehensiveLoading || (!resumeText.trim() && !resumeFile) || (!jdText.trim() && !jobFile)}
-                                                            >
-                                                                {isLoading ? (
-                                                                    <>
-                                                                        <span className="spinner"></span>
-                                                                        Analyzing Skills...
-                                                                    </>
-                                                                ) : (
-                                                                    '📊 Quick Analysis & Match'
-                                                                )}
-                                                            </button>
-                                                            {ollamaStatus === 'available' && (
-                                                                <button
-                                                                    className="comprehensive-button"
-                                                                    onClick={handleComprehensiveAnalysis}
-                                                                    disabled={isLoading || isComprehensiveLoading || (!resumeText.trim() && !resumeFile)}
-                                                                    title="Advanced semantic analysis with career insights using Ollama AI"
-                                                                >
-                                                                    {isComprehensiveLoading ? (
-                                                                        <>
-                                                                            <span className="spinner"></span>
-                                                                            AI Processing...
-                                                                        </>
-                                                                    ) : (
-                                                                        '🤖 Comprehensive AI Analysis'
-                                                                    )}
-                                                                </button>
-                                                            )}
-                                                        </div>
-                                                        <div className="secondary-analysis-row">
-                                                            {ollamaStatus === 'available' && (
-                                                                <button
-                                                                    className="quality-check-button"
-                                                                    onClick={handleQualityCheck}
-                                                                    disabled={isLoading || isComprehensiveLoading || (!resumeText.trim() && !resumeFile)}
-                                                                    title="AI-powered resume quality assessment and improvement suggestions"
-                                                                >
-                                                                    {isComprehensiveLoading ? (
-                                                                        <>
-                                                                            <span className="spinner"></span>
-                                                                            Checking...
-                                                                        </>
-                                                                    ) : (
-                                                                        '✨ Resume Quality Check'
-                                                                    )}
-                                                                </button>
-                                                            )}
-                                                            <div className="analysis-info">
-                                                                <span className="info-text">
-                                                                    💡 Tip: {ollamaStatus === 'available'
-                                                                        ? 'Try Comprehensive Analysis for detailed career insights and personalized recommendations!'
-                                                                        : 'Enable Ollama for advanced AI analysis features!'}
-                                                                </span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            )}
-
-                                            {activeTab === 'results' && (
-                                                <div className="results-section">
-                                                    {isLoading ? (
-                                                        <div className="loading-container">
-                                                            <div className="loading-spinner"></div>
-                                                            <h3>Analyzing your skills...</h3>
-                                                            <p>This may take a few moments</p>
-                                                        </div>
-                                                    ) : results ? (
-                                                        <>
-                                                            {/* ...existing code for rendering results, recommendations, and actions... */}
-                                                            <div className="result-actions">
-                                                                <div className="action-group">
-                                                                    <button
-                                                                        className="primary-button"
-                                                                        onClick={() => navigate('/dashboard')}
-                                                                    >
-                                                                        📊 View Dashboard
-                                                                    </button>
-                                                                    {analysisId && (
-                                                                        <button
-                                                                            className="secondary-button"
-                                                                            onClick={() => navigate(`/result/${analysisId}`)}
-                                                                        >
-                                                                            📋 Detailed View
-                                                                        </button>
-                                                                    )}
-                                                                    <button
-                                                                        className="secondary-button"
-                                                                        onClick={() => navigate('/history')}
-                                                                    >
-                                                                        📚 View History
-                                                                    </button>
-                                                                </div>
-                                                                <div className="action-group">
-                                                                    <button
-                                                                        className="tertiary-button"
-                                                                        onClick={() => {
-                                                                            setActiveTab('input');
-                                                                            setResults(null);
-                                                                            setAnalysisId(null);
-                                                                        }}
-                                                                    >
-                                                                        🔄 New Analysis
-                                                                    </button>
-                                                                </div>
-                                                            </div>
-                                                        </>
-                                                    ) : (
-                                                        <div className="no-results">
-                                                            <h3>No results yet</h3>
-                                                            <p>Please go to the Input tab and analyze your resume against a job description.</p>
-                                                            <button
-                                                                className="secondary-button"
-                                                                onClick={() => setActiveTab('input')}
-                                                            >
-                                                                Go to Input
-                                                            </button>
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            )}
-
-                                            {/* Comprehensive Analysis Modal */}
-                                            {showComprehensiveModal && comprehensiveResults && (
-                                                <ComprehensiveAnalysisResults
-                                                    analysisData={comprehensiveResults}
-                                                    onClose={() => {
-                                                        setShowComprehensiveModal(false);
-                                                        setComprehensiveResults(null);
-                                                    }}
-                                                />
-                                            )}
-                                        </div>
-                                    </>
+            {activeTab === 'input' && (
+                <div className="input-section">
+                    <div className="section-header">
+                        <h2>Input Your Data</h2>
+                        <div className="action-buttons">
+                            <button className="secondary-button" onClick={loadSampleData}>
+                                Load Sample Data
+                            </button>
+                            <button className="secondary-button" onClick={clearData}>
+                                Clear All
+                            </button>
                         </div>
-
-                        <div className="results-section">
-                          {isLoading ? (
-                            <div className="loading-container">
-                              <div className="loading-spinner"></div>
-                              <h3>Analyzing your skills...</h3>
-                              <p>This may take a few moments</p>
+                    </div>
+                    <div className="input-grid">
+                        <div className="input-group">
+                            <div className="input-header">
+                                <label>Resume</label>
+                                <div className="file-upload-section">
+                                    <input
+                                        type="file"
+                                        accept=".txt,.pdf"
+                                        onChange={(e) => handleFileUpload(e, 'resume')}
+                                        className="file-input"
+                                        id="resume-file"
+                                    />
+                                    <label htmlFor="resume-file" className="file-input-label">
+                                        📄 Upload PDF/TXT
+                                    </label>
+                                </div>
                             </div>
-                          ) : results ? (
-                            <div>
-                              {/* ...existing code for rendering results, recommendations, and actions... */}
-                              <div className="result-actions">
-                                <div className="action-group">
-                                  <button
-                                    className="primary-button"
-                                    onClick={() => navigate('/dashboard')}
-                                  >
-                                    📊 View Dashboard
-                                  </button>
-                                  {analysisId && (
+                            {resumeFile && (
+                                <div className="file-info">
+                                    <span className="file-name">📎 {resumeFile.name}</span>
                                     <button
-                                      className="secondary-button"
-                                      onClick={() => navigate(`/result/${analysisId}`)}
+                                        type="button"
+                                        className="remove-file"
+                                        onClick={() => {
+                                            setResumeFile(null);
+                                            setExtractionStatus((prev) => ({ ...prev, resume: '' }));
+                                            document.getElementById('resume-file').value = '';
+                                        }}
                                     >
-                                      � Detailed View
+                                        ✕
                                     </button>
-                                  )}
-                                  <button
-                                    className="secondary-button"
-                                    onClick={() => navigate('/history')}
-                                  >
-                                    📚 View History
-                                  </button>
                                 </div>
-                                <div className="action-group">
-                                  <button
-                                    className="tertiary-button"
-                                    onClick={() => {
-                                      setActiveTab('input');
-                                      setResults(null);
-                                      setAnalysisId(null);
-                                    }}
-                                  >
-                                    🔄 New Analysis
-                                  </button>
-                                </div>
-                              </div>
+                            )}
+                            {extractionStatus.resume && (
+                                <div className="extraction-status">{extractionStatus.resume}</div>
+                            )}
+                            <textarea
+                                value={resumeText}
+                                onChange={(e) => setResumeText(e.target.value)}
+                                placeholder="Paste your resume text here, or upload a PDF/TXT file above..."
+                                rows="12"
+                                className="large-textarea"
+                            />
+                            <div className="char-count">
+                                {resumeText.length} characters
+                                {resumeFile && ` • File: ${resumeFile.name}`}
                             </div>
-                          ) : (
-                            <div className="no-results">
-                              <h3>No results yet</h3>
-                              <p>Please go to the Input tab and analyze your resume against a job description.</p>
-                              <button
-                                className="secondary-button"
-                                onClick={() => setActiveTab('input')}
-                              >
-                                Go to Input
-                              </button>
-                            </div>
-                          )}
                         </div>
-                    )}
-                                {results.comparison && results.comparison.length > 0 && (
-                                    <div className="result-card">
-                                        <h3>Skills Matching Summary</h3>
-                                        <div className="table-wrapper">
-                                            <table className="skills-table">
-                                                <thead>
-                                                    <tr>
-                                                        <th>Your Skill</th>
-                                                        <th>Job Requirement</th>
-                                                        <th>Match Type</th>
-                                                        <th>Similarity</th>
-                                                        <th>Category</th>
-                                                        <th>Priority</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {results.comparison.map((match, index) => (
-                                                        <tr key={index} className={`skill-row ${match.matchType?.toLowerCase().replace(' ', '-') || 'default'}`}>
-                                                            <td data-label="Your Skill">{match.resumeSkill || 'N/A'}</td>
-                                                            <td data-label="Job Requirement">{match.jobSkill || 'N/A'}</td>
-                                                            <td data-label="Match Type">
-                                                                <span className={`match-badge ${match.matchType?.toLowerCase().replace(' ', '-') || 'default'}`}>
-                                                                    {match.matchType || 'UNKNOWN'}
-                                                                </span>
-                                                            </td>
-                                                            <td data-label="Similarity">
-                                                                <div className="similarity-bar-container">
-                                                                    <div 
-                                                                        className="similarity-bar" 
-                                                                        style={{
-                                                                            width: `${(match.similarityScore || 0) * 100}%`,
-                                                                            backgroundColor: getScoreColor((match.similarityScore || 0) * 100)
-                                                                        }}
-                                                                    >
-                                                                        <span>{Math.round((match.similarityScore || 0) * 100)}%</span>
-                                                                    </div>
-                                                                </div>
-                                                            </td>
-                                                            <td data-label="Category">{match.category || 'N/A'}</td>
-                                                            <td data-label="Priority">
-                                                                <span className={`priority-badge ${match.priority?.toLowerCase() || 'default'}`}>
-                                                                    {match.priority || 'N/A'}
-                                                                </span>
-                                                            </td>
-                                                        </tr>
-                                                    ))}
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </div>
-                                )}
-
-                                <div className="result-section">
-                                    <h3>Matched Skills</h3>
-                                    <div className="skills-list matched-skills">
-                                        {results.skills_analysis.matched_skills.map((skill, index) => (
-                                            <span key={index} className="skill-tag matched">{skill}</span>
-                                        ))}
-                                        {results.skills_analysis.matched_skills.length === 0 && (
-                                            <p className="no-skills">No matched skills found</p>
-                                        )}
-                                    </div>
+                        <div className="input-group">
+                            <div className="input-header">
+                                <label>Job Description</label>
+                                <div className="file-upload-section">
+                                    <input
+                                        type="file"
+                                        accept=".txt,.pdf"
+                                        onChange={(e) => handleFileUpload(e, 'job')}
+                                        className="file-input"
+                                        id="job-file"
+                                    />
+                                    <label htmlFor="job-file" className="file-input-label">
+                                        📄 Upload PDF/TXT
+                                    </label>
                                 </div>
+                            </div>
+                            {jobFile && (
+                                <div className="file-info">
+                                    <span className="file-name">📎 {jobFile.name}</span>
+                                    <button
+                                        type="button"
+                                        className="remove-file"
+                                        onClick={() => {
+                                            setJobFile(null);
+                                            setExtractionStatus((prev) => ({ ...prev, job: '' }));
+                                            document.getElementById('job-file').value = '';
+                                        }}
+                                    >
+                                        ✕
+                                    </button>
+                                </div>
+                            )}
+                            {extractionStatus.job && (
+                                <div className="extraction-status">{extractionStatus.job}</div>
+                            )}
+                            <textarea
+                                value={jdText}
+                                onChange={(e) => setJdText(e.target.value)}
+                                placeholder="Paste the job description text here, or upload a PDF/TXT file above..."
+                                rows="12"
+                                className="large-textarea"
+                            />
+                            <div className="char-count">
+                                {jdText.length} characters
+                                {jobFile && ` • File: ${jobFile.name}`}
+                            </div>
+                        </div>
+                    </div>
+                    <div className="ollama-status-container">
+                        <div className={`ollama-status ${ollamaStatus}`}>
+                            {ollamaStatus === 'available' && <>🤖 <strong>Ollama AI Available</strong> - Advanced semantic analysis enabled</>}
+                            {ollamaStatus === 'unavailable' && <>⚠️ <strong>Ollama AI Unavailable</strong> - Using standard analysis only</>}
+                            {ollamaStatus === 'checking' && <>🔄 <strong>Checking Ollama Status...</strong></>}
+                        </div>
+                    </div>
+                    <div className="analysis-buttons-container">
+                        <div className="primary-analysis-row">
+                            <button
+                                className="match-button"
+                                onClick={handleMatch}
+                                disabled={isLoading || isComprehensiveLoading || (!resumeText.trim() && !resumeFile) || (!jdText.trim() && !jobFile)}
+                            >
+                                {isLoading ? <><span className="spinner"></span>Analyzing...</> : '📊 Quick Analysis & Match'}
+                            </button>
+                            {ollamaStatus === 'available' && (
+                                <button
+                                    className="comprehensive-button"
+                                    onClick={handleComprehensiveAnalysis}
+                                    disabled={isLoading || isComprehensiveLoading || (!resumeText.trim() && !resumeFile)}
+                                    title="Advanced semantic analysis with career insights using Ollama AI"
+                                >
+                                    {isComprehensiveLoading ? <><span className="spinner"></span>AI Processing...</> : '🤖 Comprehensive AI Analysis'}
+                                </button>
+                            )}
+                        </div>
+                        <div className="secondary-analysis-row">
+                            {ollamaStatus === 'available' && (
+                                <button
+                                    className="quality-check-button"
+                                    onClick={handleQualityCheck}
+                                    disabled={isLoading || isComprehensiveLoading || (!resumeText.trim() && !resumeFile)}
+                                    title="AI-powered resume quality assessment and improvement suggestions"
+                                >
+                                    {isComprehensiveLoading ? <><span className="spinner"></span>Checking...</> : '✨ Resume Quality Check'}
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
 
-                                <div className="result-section">
-                                    <h3>Additional Skills (Your Advantages)</h3>
-                                    <div className="skills-list extra-skills">
-                                        {results.skills_analysis.extra_skills.map((skill, index) => (
-                                            <span key={index} className="skill-tag extra">{skill}</span>
-                                        ))}
-                                        {results.skills_analysis.extra_skills.length === 0 && (
-                                            <p className="no-skills">No additional skills found</p>
-                                        )}
+            {activeTab === 'results' && (
+                <div className="results-section">
+                    {isLoading ? (
+                        <div className="loading-container">
+                            <div className="loading-spinner"></div>
+                            <h3>Analyzing your skills...</h3>
+                        </div>
+                    ) : results ? (
+                        <>
+                            <div className="results-grid">
+                                <div className="result-card score-card">
+                                    <h3>Overall Match Score</h3>
+                                    <div className="score-circle" style={{ background: `conic-gradient(${getScoreColor(results.summary.overall_score)} ${results.summary.overall_score}%, #e0e0e0 0)` }}>
+                                        <span className="score-value">{results.summary.overall_score}%</span>
                                     </div>
+                                    <p className="score-label">{getScoreLabel(results.summary.overall_score)}</p>
+                                </div>
+                                <div className="result-card summary-card">
+                                    <h3>Analysis Summary</h3>
+                                    <ul>
+                                        <li><strong>Matched Skills:</strong> {results.summary.matched_skills_count}</li>
+                                        <li><strong>Missing Skills:</strong> {results.summary.missing_skills_count}</li>
+                                        <li><strong>Your Extra Skills:</strong> {results.summary.extra_skills_count}</li>
+                                    </ul>
                                 </div>
                             </div>
 
-                            {/* LEARNING RECOMMENDATIONS */}
-                            {results.learning_path_recommendations && results.learning_path_recommendations.length > 0 && (
+                            {results.comparison && results.comparison.length > 0 && (
                                 <div className="result-card">
-                                    <h3>Learning Path Recommendations</h3>
-                                    <p className="recommendation-intro">Focus on these skills to better match the job requirements.</p>
-                                    <div className="skills-list missing-skills">
-                                        {results.learning_path_recommendations.map((rec, index) => (
-                                            <div key={index} className="recommendation-card">
-                                                <div className="recommendation-header">
-                                                    <span className="skill-tag missing">{rec.skill}</span>
-                                                    <span className={`priority-badge ${rec.priority?.toLowerCase() || 'default'}`}>{rec.priority || 'Medium'} Priority</span>
-                                                </div>
-                                                <p className="recommendation-reason">{rec.reason}</p>
-                                            </div>
-                                        ))}
+                                    <h3>Skills Matching Summary</h3>
+                                    <div className="table-wrapper">
+                                        <table className="skills-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>Your Skill</th>
+                                                    <th>Job Requirement</th>
+                                                    <th>Match Type</th>
+                                                    <th>Similarity</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {results.comparison.map((match, index) => (
+                                                    <tr key={index}>
+                                                        <td>{match.resumeSkill}</td>
+                                                        <td>{match.jobSkill}</td>
+                                                        <td><span className={`match-badge ${match.matchType?.toLowerCase()}`}>{match.matchType}</span></td>
+                                                        <td>
+                                                            <div className="similarity-bar-container">
+                                                                <div className="similarity-bar" style={{ width: `${match.similarityScore * 100}%`, backgroundColor: getScoreColor(match.similarityScore * 100) }}>
+                                                                    {Math.round(match.similarityScore * 100)}%
+                                                                </div>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
                                     </div>
                                 </div>
                             )}
-
-                            {/* Navigation Actions */}
-                            <div className="result-actions">
-                                <div className="action-group">
-                                    <button 
-                                        className="primary-button"
-                                        onClick={() => navigate('/dashboard')}
-                                    >
-                                        📊 View Dashboard
-                                    </button>
-                                    {analysisId && (
-                                        <button 
-                                            className="secondary-button"
-                                            onClick={() => navigate(`/result/${analysisId}`)}
-                                        >
-                                            📋 Detailed View
-                                        </button>
-                                    )}
-                                    <button 
-                                        className="secondary-button"
-                                        onClick={() => navigate('/history')}
-                                    >
-                                        📚 View History
-                                    </button>
-                                </div>
-                                <div className="action-group">
-                                    <button 
-                                        className="tertiary-button"
-                                        onClick={() => {
-                                            setActiveTab('input');
-                                            setResults(null);
-                                            setAnalysisId(null);
-                                        }}
-                                    >
-                                        🔄 New Analysis
-                                    </button>
-                                </div>
-                            </div>
                         </>
                     ) : (
                         <div className="no-results">
-                            <h3>No results yet</h3>
-                            <p>Please go to the Input tab and analyze your resume against a job description.</p>
-                            <button 
-                                className="secondary-button" 
-                                onClick={() => setActiveTab('input')}
-                            >
-                                Go to Input
-                            </button>
+                            <h3>No results to display.</h3>
+                            <p>Run an analysis to see your results.</p>
                         </div>
                     )}
                 </div>
             )}
 
-            {/* Comprehensive Analysis Modal */}
+            {activeTab === 'history' && (
+                <AnalysisHistory user={user} />
+            )}
+
             {showComprehensiveModal && comprehensiveResults && (
                 <ComprehensiveAnalysisResults
                     analysisData={comprehensiveResults}
@@ -858,5 +586,7 @@ Knowledge of PostgreSQL and MongoDB preferred.`;
             )}
         </div>
     );
-}
+};
+
+export default SkillMatcherDashboard;
 
